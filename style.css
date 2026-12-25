@@ -334,3 +334,23 @@ form input {
 .crop-options {display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-bottom:12px}
 .crop-options label:last-child {flex:1;min-width:170px}
 .crop-options input {accent-color:#5846ad;width:100%;margin:0;padding:0;min-height:44px}
+
+.upload {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 28px 12px;
+  border: 2px dashed #aa94ce;
+  border-radius: 22px;
+  background: white;
+  cursor: pointer;
+}
+.upload input {
+  max-width: 100%;
+  min-width: 0;
+}
+.upload.dragging {
+  background: #ede3ff;
+  border-color: #7042ae;
+}

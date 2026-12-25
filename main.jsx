@@ -7,7 +7,9 @@ import React, {
 import { createRoot } from "react-dom/client";
 import { openDB } from "idb";
 import "./style.css";
-const panel = "/api/admin",
+const appRoot = import.meta.env.BASE_URL.slice(0, -1);
+const appPath = location.pathname.slice(appRoot.length);
+const panel = appRoot + "/api/admin",
   pics = panel + "/pictures";
 async function api(url, method = "GET", body) {
   const file = body instanceof FormData;
@@ -87,7 +89,7 @@ function ProgressImage({ picture }) {
     const target = canvas.current;
     let disposed = false;
     async function render() {
-      const base = "/api/pictures/" + picture.id;
+      const base = appRoot + "/api/pictures/" + picture.id;
       const [board, map] = await Promise.all([
         api(base),
         api(base + "/versions/" + picture.version + "/map.bin"),
@@ -149,7 +151,7 @@ function Gallery() {
     [error, fail] = state("");
   effect(() => {
     function load() {
-      api("/api/pictures")
+      api(appRoot + "/api/pictures")
         .then((arr) =>
           Promise.all(
             arr.map(async (b) => ({
@@ -192,13 +194,13 @@ function Gallery() {
             const done = b.moves.length;
             const complete = done === b.count;
             const thumb =
-              "/api/pictures/" +
+              appRoot + "/api/pictures/" +
               b.id +
               "/versions/" +
               b.version +
               "/thumb.webp";
             return (
-              <a className="card" key={key(b)} href={"/gra/" + b.id}>
+              <a className="card" key={key(b)} href={appRoot + "/gra/" + b.id}>
                 <div className="card-image">
                   {complete ? (
                     <img
@@ -246,7 +248,7 @@ function Game({ id, preview = false }) {
     (async () => {
       const base = preview
         ? pics + "/" + id + "/assets/"
-        : "/api/pictures/" + id;
+        : appRoot + "/api/pictures/" + id;
       const b = await api(preview ? base + "board.json" : base);
       const map = await api(
         (preview ? base : base + "/versions/" + b.version + "/") + "map.bin",
@@ -275,7 +277,7 @@ function Game({ id, preview = false }) {
     <Play {...data} preview={preview} />
   ) : (
     <article>
-      {error || "Przygotowuję pola…"} <a href="/">Galeria</a>
+      {error || "Przygotowuję pola…"} <a href={appRoot + "/"}>Galeria</a>
     </article>
   );
 }
@@ -465,7 +467,25 @@ function Admin() {
     [error, fail] = state(""),
     [form, edit] = state(null),
     [preview, show] = state(false);
-  const id = location.pathname.split("/")[2],
+  const [dragging, setDragging] = state(false);
+  const [uploading, setUploading] = state(false);
+
+  function upload(files) {
+    if (uploading || !files.length) return;
+    if (files.length > 1) {
+      fail("Dodaj jeden obraz naraz.");
+      return;
+    }
+    const data = new FormData();
+    data.append("file", files[0]);
+    setUploading(true);
+    action(async () => {
+      const picture = await api(pics, "POST", data);
+      location.href = appRoot + "/admin/" + picture.id;
+    }).finally(() => setUploading(false));
+  }
+
+  const id = appPath.split("/")[2],
     base = pics + "/" + id,
     p = items.find((a) => a.id === id);
   async function action(fn) {
@@ -555,35 +575,49 @@ function Admin() {
       ) : (
         <>
           <div className="bar">
-            <a href="/admin">Wszystkie prace</a>
+            <a href={appRoot + "/admin"}>Wszystkie prace</a>
             {button("Wyloguj", async () => {
               await api(panel + "/logout", "POST");
-              location.href = "/";
+              location.href = appRoot + "/";
             })}
           </div>
           {!id ? (
             <>
               <h1>Pracownia</h1>
-              <label>
-                Dodaj obraz
+              <label
+                className={dragging ? "upload dragging" : "upload"}
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  event.dataTransfer.dropEffect = "copy";
+                  setDragging(true);
+                }}
+                onDragLeave={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget))
+                    setDragging(false);
+                }}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  setDragging(false);
+                  upload(event.dataTransfer.files);
+                }}
+              >
+                <strong aria-live="polite">
+                  {uploading ? "Przesyłam obraz…" : "Przeciągnij tu obraz lub wybierz plik"}
+                </strong>
+                <small>JPG, PNG lub WebP · do 20 MB</small>
                 <input
                   type="file"
+                  disabled={uploading}
                   accept="image/jpeg,image/webp,image/png"
-                  onChange={(e) => {
-                    const file = e.target.files[0];
-                    if (file)
-                      action(async () => {
-                        const data = new FormData();
-                        data.append("file", file);
-                        location.href =
-                          "/admin/" + (await api(pics, "POST", data)).id;
-                      });
+                  onChange={(event) => {
+                    upload(event.target.files);
+                    event.target.value = "";
                   }}
                 />
               </label>
               {items.map((a) => (
                 <article key={a.id}>
-                  <a href={"/admin/" + a.id}>
+                  <a href={appRoot + "/admin/" + a.id}>
                     {a.title} · {a.active ? "W galerii" : "Szkic"} ·{" "}
                     {a.job?.stage} →
                   </a>
@@ -736,18 +770,18 @@ function Demo() {
     </>
   );
 }
-const [, page, id] = location.pathname.split("/");
+const [, page, id] = appPath.split("/");
 createRoot(document.querySelector("#root")).render(
   window.demo ? (
     <Demo />
   ) : (
     <>
       <header>
-        <a href="/">
+        <a href={appRoot + "/"}>
           <i />
           Plamka
         </a>
-        <a href={page === "gra" ? "/" : "/admin"}>
+        <a href={page === "gra" ? appRoot + "/" : appRoot + "/admin"}>
           {page === "gra" ? "← Galeria" : "Pracownia"}
         </a>
       </header>
